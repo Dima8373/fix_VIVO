@@ -1,0 +1,75 @@
+
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Extract project ZIP
+        run: |
+          mkdir -p source
+          unzip -o NotifyFix-vivo.zip -d source
+
+      - name: Find Android project
+        run: |
+          GRADLEW=$(find source -name gradlew -type f | head -n 1)
+
+          if [ -z "$GRADLEW" ]; then
+            echo "ERROR: gradlew not found in project ZIP"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$GRADLEW")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          chmod +x "$GRADLEW"
+
+      - name: Build APK
+        working-directory: .
+        run: |
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p output
+
+          find source -type f -path "*/build/outputs/apk/*/*.apk" \
+            -exec cp {} output/application.apk \;
+
+          if [ ! -f output/application.apk ]; then
+            echo "ERROR: APK not found"
+            exit 1
+          fi
+
+      - name: Create ZIP archive
+        run: |
+          cd output
+          zip -9 application.zip application.apk
+
+      - name: Upload APK and ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: NotifyFix-Android
+          path: |
+            output/application.apk
+            output/application.zip
+          retention-days: 30
